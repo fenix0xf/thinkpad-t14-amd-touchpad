@@ -3,27 +3,35 @@
 # and psmouse, built by DKMS from pristine kernel sources plus the patches in
 # patches/. Lets the Synaptics touchpad on the ThinkPad T14 / P14s Gen 1 and
 # Gen 2 AMD and the E495 run over RMI4/SMBus instead of the PS/2 fallback.
+#
+# Local build: the package is assembled from this working tree instead of a
+# release tarball, so it carries whatever the tree has in patches/. Run
+# makepkg from this directory; there is nothing to download and no checksum
+# to refresh after editing the tree.
+#
+# The kernel headers are deliberately not a dependency: they belong to the
+# running kernel (linux-headers, linux-lts-headers, linux-omarchy-headers
+# ...) and DKMS needs the matching ones installed to build the modules.
 _name=thinkpad-t14-amd-touchpad
 pkgname=$_name-dkms
 pkgver=0.2.4
-pkgrel=1
+pkgrel=3
 pkgdesc="Synaptics RMI4/SMBus touchpad on ThinkPad T14/P14s Gen 1 and Gen 2 AMD and E495: patched i2c-piix4, rmi_smbus, psmouse (DKMS)"
 arch=('x86_64')
 url="https://github.com/orospakr/$_name"
 license=('GPL-2.0-only')
 depends=('dkms')
+makedepends=('fakeroot')
 conflicts=('i2c-piix4-asf-dkms')
 replaces=('i2c-piix4-asf-dkms')
 install=$pkgname.install
-source=("$_name-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
-        "$_name.conf"
+source=("$_name.conf"
         "$pkgname.install")
-sha256sums=('e92c024dc29a1c34bec952165feb5eb263f71321067063de4eb10b0ef986909b'
-            '6830eebbc8f0b7758a8da744a7b36fdc56270734e287ccdb642506c13c36f5a7'
+sha256sums=('6830eebbc8f0b7758a8da744a7b36fdc56270734e287ccdb642506c13c36f5a7'
             'e848ed6b1cd83ac1e62918001f4e6c31c95b8d43a6bf238445f07567b6879ba5')
 
 package() {
-  local s="$srcdir/$_name-$pkgver"
+  local s="$startdir/../.."
   local d="$pkgdir/usr/src/$_name-$pkgver"
   install -d "$d"
   cp -r "$s/drivers" "$s/patches" "$s/tools" "$d/"
