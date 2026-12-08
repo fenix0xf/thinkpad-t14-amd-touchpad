@@ -1,0 +1,45 @@
+From: Alexander Kotikov <alexandr.kotikov@gmail.com>
+
+Subject: [PATCH] Input: synaptics-rmi4 - let the device settle after the PS/2 reset at probe
+
+The boot path has the same problem the resume path already settles for.
+psmouse resets the pad over PS/2 before handing it to SMBus, and the
+configuration pass that rmi_register_transport_device() then runs
+reprograms the firmware settings that reset cleared.  At probe that pass
+runs reset_delay_ms, 30 ms, after the reset - inside the range
+measured as too short for the same pass on resume - so the pad can come
+up with its firmware doze settings.
+
+On a ThinkPad T14 Gen 2a (20XLS2DC00, LEN2073, TM3471-030, fw 3942087)
+the first boot after a kernel update came up that way: 20 quick taps
+reached the kernel as 6 touches, 3 of them single 14 ms frames, and
+tap-to-click did not work.  Unbinding and binding serio1 re-ran the
+pass, after which taps arrived as 3 to 4 frames over 43 to 58 ms.  The
+kernel log does not distinguish the two attaches.
+
+Wait the 300 ms rmi_smb_resume() waits before the same pass.
+
+Not measured across boots yet: the bad state is not deterministic on
+this machine, so how many boots it survives is still open.
+
+Signed-off-by: Alexander Kotikov <alexandr.kotikov@gmail.com>
+---
+--- a/drivers/input/rmi4/rmi_smbus.c
++++ b/drivers/input/rmi4/rmi_smbus.c
+@@ -330,6 +330,16 @@
+ 	if (error)
+ 		return error;
+ 
++	/*
++	 * psmouse has just reset the pad over PS/2, and the pass that
++	 * rmi_register_transport_device() runs reprograms the firmware
++	 * settings that reset cleared.  Running it within a few tens of
++	 * milliseconds of the reset leaves the pad with its firmware doze
++	 * settings, as it does on resume; it needs the few hundred
++	 * milliseconds rmi_smb_resume() waits.
++	 */
++	msleep(300);
++
+ 	i2c_set_clientdata(client, rmi_smb);
+ 
+ 	dev_info(&client->dev, "registering SMbus-connected sensor\n");

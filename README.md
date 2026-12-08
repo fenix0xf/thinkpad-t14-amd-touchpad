@@ -217,6 +217,7 @@ not posted anywhere and are covered under
 | 0004 `Input: synaptics:` enable InterTouch on the ThinkPad T14/P14s Gen 2 AMD (`LEN2073`) | linux-input | Not yet posted; goes last, after 0001 is in, because `LEN2073` alone was tried in March 2026 and did nothing. | Merged, together with a kernel that satisfies 0001. |
 | 0005 `Input: synaptics:` re-enable InterTouch on the ThinkPad T14/P14s Gen 1 AMD (`LEN2064`) | linux-input | Not yet posted; goes with 0004. Mainline added `LEN2064` in 2022 (e4ce4d3a939d) and removed it (2fd003ee8ade) because Host Notify was unavailable, which 0001 supplies. | Merged, together with a kernel that satisfies 0001. |
 | 0006 `Input: synaptics:` enable InterTouch on the ThinkPad E495 (`LEN205d`) | linux-input | Not yet posted; goes with 0004 and 0005. An [E495 report on linux-input](https://lore.kernel.org/linux-input/be58d0e5-feb0-46e1-b43e-e873de461802@carsten-raddatz.de/) in August 2026 stopped at "SMbus companion is not ready yet", the missing Host Notify that 0001 supplies. | Merged, together with a kernel that satisfies 0001. |
+| 0007 `Input: synaptics-rmi4:` let the device settle after the PS/2 reset at probe | linux-input (Dmitry Torokhov) | Not yet posted. One open measurement first: how many boots the 300 ms settle keeps the pad out of its firmware doze settings, since the bad attach is not deterministic. | Merged and present in the running kernel's `rmi_smbus` at probe. |
 
 The whole package is retired once a stock Omarchy or Arch kernel drives the
 pad over SMBus on its own: with the package removed,
@@ -291,10 +292,10 @@ callback prototype in `elan_i2c.h` that psmouse does not use.
 `drivers/` holds unmodified files from the kernel tag named in
 `KERNEL_SOURCE`, fetched one file at a time by `tools/refresh-sources.sh`
 from the stable tree on git.kernel.org. `patches/` holds this project's
-six patches in upstream format, and `patches/backports/` the two mainline
-commits carried for `linux-omarchy`; DKMS applies all eight with `patch -p1`
+seven patches in upstream format, and `patches/backports/` the two mainline
+commits carried for `linux-omarchy`; DKMS applies all nine with `patch -p1`
 at build time, in the order of `PATCH[]` in `dkms.conf`, so a patch either
-applies or fails loudly. The six in `patches/` are the same files that go
+applies or fails loudly. The seven in `patches/` are the same files that go
 to the mailing lists.
 
 The kernel-series policy and the refresh procedure are under
