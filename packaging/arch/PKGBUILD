@@ -1,8 +1,9 @@
 # Maintainer: Andrew Clunis <andrew@orospakr.ca>
-# Patched i2c-piix4 (ASF SMBus Host Notify on AMD FCH / ACPI SMB0001), rmi_smbus
-# and psmouse, built by DKMS from pristine kernel sources plus the patches in
-# patches/. Lets the Synaptics touchpad on the ThinkPad T14 / P14s Gen 1 and
-# Gen 2 AMD and the E495 run over RMI4/SMBus instead of the PS/2 fallback.
+# Patched i2c-piix4 (ASF SMBus Host Notify on AMD FCH / ACPI SMB0001),
+# rmi_core, rmi_smbus and psmouse, built by DKMS from pristine kernel sources
+# plus the patches in patches/. Lets the Synaptics touchpad on the ThinkPad
+# T14 / P14s Gen 1 and Gen 2 AMD, E495 and E595 run over RMI4/SMBus instead of
+# the PS/2 fallback.
 #
 # Local build: the package is assembled from this working tree instead of a
 # release tarball, so it carries whatever the tree has in patches/. Run
@@ -15,8 +16,8 @@
 _name=thinkpad-t14-amd-touchpad
 pkgname=$_name-dkms
 pkgver=0.2.4
-pkgrel=3
-pkgdesc="Synaptics RMI4/SMBus touchpad on ThinkPad T14/P14s Gen 1 and Gen 2 AMD and E495: patched i2c-piix4, rmi_smbus, psmouse (DKMS)"
+pkgrel=4
+pkgdesc="Synaptics RMI4/SMBus touchpad on ThinkPad T14/P14s Gen 1 and Gen 2 AMD, E495 and E595: patched i2c-piix4, rmi_core, rmi_smbus, psmouse (DKMS)"
 arch=('x86_64')
 url="https://github.com/orospakr/$_name"
 license=('GPL-2.0-only')
@@ -27,7 +28,7 @@ replaces=('i2c-piix4-asf-dkms')
 install=$pkgname.install
 source=("$_name.conf"
         "$pkgname.install")
-sha256sums=('6830eebbc8f0b7758a8da744a7b36fdc56270734e287ccdb642506c13c36f5a7'
+sha256sums=('d6b9caefc23de5b2e763526cad3538887c4be4000f9ca831961ddc5616be8869'
             'e848ed6b1cd83ac1e62918001f4e6c31c95b8d43a6bf238445f07567b6879ba5')
 
 package() {
