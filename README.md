@@ -1,8 +1,8 @@
 # thinkpad-t14-amd-touchpad
 
 Runs the Synaptics touchpad in the ThinkPad T14 Gen 2a and P14s Gen 2 AMD,
-the T14 and P14s Gen 1 AMD, and the E495 over RMI4/SMBus (InterTouch)
-instead of the PS/2 fallback the stock kernel leaves it on. Three in-tree
+the T14 and P14s Gen 1 AMD, and the E495 and E595 over RMI4/SMBus (InterTouch)
+instead of the PS/2 fallback the stock kernel leaves it on. Four in-tree
 kernel modules are rebuilt by DKMS from pristine kernel sources plus the
 patches in `patches/`, and installed under `/updates` so they shadow the
 stock ones:
@@ -10,18 +10,17 @@ stock ones:
 | Module | Patch | What it fixes |
 |---|---|---|
 | `i2c-piix4` | 0001 | The AMD FCH SMBus controller gains SMBus Host Notify through its ASF target block (ACPI `SMB0001`). Without it psmouse cannot use the SMBus path at all. |
-| `rmi_smbus` | 0002 | After suspend the pad was reconfigured too soon after the PS/2 reset psmouse sends at resume, leaving it at 80 Hz or with a jump on the first touch. A 300 ms settle fixes both. |
-| `psmouse` | 0003 to 0006 | Sets the F01 doze interval Lenovo's Windows driver uses (short taps and two-finger touches were missed at the default), and adds `LEN2073` (Gen 2 AMD), `LEN2064` (Gen 1 AMD) and `LEN205d` (E495) to the SMBus allowlist. |
-| `psmouse` | backports 0101, 0102 | Two mainline fixes that Omarchy's `linux-omarchy` already ships, carried so that installing this package does not drop them: a use-after-free when a byte arrives during protocol disconnect, and signed coordinates in `focaltech.c`. See [Known gap](#known-gap-patches-the-distribution-kernel-carries-in-these-files). |
+| `rmi_smbus` | 0002, 0008 | After suspend or probe, the pad was reconfigured too soon after the PS/2 reset psmouse sends, leaving it at 80 Hz or with a jump on the first touch. A 300 ms settle fixes the timing hazard on both paths. |
+| `rmi_core` | 0009 | During probe, `rmi_f01_config()` unconditionally rewrote F01 doze registers ~105 ms after `rmi_f01_probe()` on an awake sensor, leaving the pad dropping short taps even with a 300–1000 ms settle. Skipping unchanged doze writes in `rmi_f01_config()` prevents the double write while preserving restore after reset/resume. |
+| `psmouse` | 0003 to 0007 | Sets the F01 doze interval Lenovo's Windows driver uses (short taps and two-finger touches were missed at the default), and adds `LEN2073` (Gen 2 AMD), `LEN2064` (Gen 1 AMD), `LEN205d` (E495) and `LEN205c` (E595) to the SMBus allowlist. |
 
 On PS/2 the pad reports at 80 Hz single-finger and about 40 Hz with two
 fingers; over SMBus it reports every 15 ms with two-finger gestures intact
 and the TrackPoint still on its PS/2 pass-through.
 
-Patches 0001 to 0006 are written for upstream and carried here until they
+Patches 0001 to 0009 are written for upstream and carried here until they
 land; see [Carried patches](#carried-patches) for where each one stands and
-when it goes away. The backports in `patches/backports/` are mainline
-commits, not ours. The maintainer research is in `docs/`.
+when it goes away. The maintainer research is in `docs/`.
 
 ## Hardware
 
@@ -61,9 +60,13 @@ that the random pad freezes they had on PS/2 are gone. The seventh runs the
 patches ported into a NixOS configuration. It shows the same bad state as
 the fourth row, with kernel logs identical to the millisecond on good and
 bad boots, and it can be provoked on demand by reloading psmouse; a single
-suspend and resume clears it every time. That points at the RMI4
-configuration pass running too soon after psmouse's PS/2 reset at probe
-time, the boot-time counterpart of what 0002 fixes at resume.
+suspend and resume clears it every time. Follow-up testing on `20XLS2DC00`
+showed that a probe-time settle alone (300 ms or 1000 ms) still leaves
+reloads dropping short taps: `rmi_f01_config()` unconditionally rewrites
+the F01 doze registers ~105 ms after `rmi_f01_probe()` on an already awake
+sensor. Skipping unchanged doze writes in `rmi_f01_config()` (0009) together
+with the probe-time settle (0008) cleared 20 of 20 consecutive psmouse
+reloads.
 
 Anything with the same shape should work: an AMD FCH SMBus controller
 (`1022:790b`) whose ACPI `SMB0001` device describes the second port with an
@@ -110,8 +113,10 @@ against a 7.0 kernel tree (`tools/refresh-sources.sh v7.0`) needs
 `psmouse-base.c` still includes it.
 
 The E595 is the same pad and firmware as the E495 under a different PnP ID,
-`LEN205c`, which is not on the allowlist yet, so it ran with
-`psmouse.synaptics_intertouch=1` (psmouse is built in on Fedora anyway).
+`LEN205c`. The reporter added it to the allowlist as 0007
+([#9](https://github.com/orospakr/thinkpad-t14-amd-touchpad/pull/9), on master but not in a
+release yet). It was tested with `psmouse.synaptics_intertouch=1` instead,
+since psmouse is built in on Fedora; both take the same path.
 Two-finger reports came every 14.5 ms against 24.9 ms on PS/2, the
 TrackPoint worked on the pass-through, and S3 worked. Some two-finger
 scrolls turned into pointer motion. The reporter first blamed the firmware's
@@ -121,7 +126,7 @@ This happens just as often on PS/2, and goes away with the clickfinger click
 method. It is not caused by the RMI4 driver.
 
 On a kernel with psmouse built in (Fedora), the DKMS copy of psmouse is
-unused: 0003 to 0006 and the backports do not take effect, and the pad needs
+unused: 0003 to 0007 do not take effect, and the pad needs
 `psmouse.synaptics_intertouch=1` on the kernel command line. Fedora's DKMS
 also installs into `/extra` rather than `/updates`; both work.
 
@@ -171,7 +176,7 @@ Any distribution with DKMS: copy the tree to
 `dkms install thinkpad-t14-amd-touchpad/<version>`. The version is the
 `PACKAGE_VERSION` in `dkms.conf`.
 
-`thinkpad-t14-amd-touchpad-check` reports whether the three modules are
+`thinkpad-t14-amd-touchpad-check` reports whether the four modules are
 installed, loaded from the DKMS copies, and whether the touchpad is on the RMI4
 transport. Run it after every kernel update. If DKMS fails to build, the
 stock modules load and the pad silently returns to PS/2; the check makes
@@ -180,7 +185,7 @@ that visible.
 Two side effects of the DKMS route, both expected. Installing or updating
 the package rebuilds the initramfs, because mkinitcpio's install hook
 triggers on `usr/src/*/dkms.conf` (on a UKI setup that is a new image). And
-the three modules are unsigned, so the kernel sets the `O` and `E` taint
+the four modules are unsigned, so the kernel sets the `O` and `E` taint
 flags; a kernel that enforces module signatures will not load them.
 
 The pad's input device is renamed from `SynPS/2 Synaptics TouchPad` to
@@ -205,8 +210,8 @@ DKMS restores the stock modules it replaced.
 This is a carry, not a fork: every patch is aimed at a specific upstream
 tree, and the package exists only until the kernels Omarchy and Arch ship
 contain the same fixes. This table is the contract. It covers this
-project's own patches; the mainline backports in `patches/backports/` are
-not posted anywhere and are covered under
+project's own patches; any mainline backports carried under
+`patches/backports/` are not posted anywhere and are covered under
 [Known gap](#known-gap-patches-the-distribution-kernel-carries-in-these-files).
 
 | Patch | Upstream tree | Status | Goes away when |
@@ -217,7 +222,9 @@ not posted anywhere and are covered under
 | 0004 `Input: synaptics:` enable InterTouch on the ThinkPad T14/P14s Gen 2 AMD (`LEN2073`) | linux-input | Not yet posted; goes last, after 0001 is in, because `LEN2073` alone was tried in March 2026 and did nothing. | Merged, together with a kernel that satisfies 0001. |
 | 0005 `Input: synaptics:` re-enable InterTouch on the ThinkPad T14/P14s Gen 1 AMD (`LEN2064`) | linux-input | Not yet posted; goes with 0004. Mainline added `LEN2064` in 2022 (e4ce4d3a939d) and removed it (2fd003ee8ade) because Host Notify was unavailable, which 0001 supplies. | Merged, together with a kernel that satisfies 0001. |
 | 0006 `Input: synaptics:` enable InterTouch on the ThinkPad E495 (`LEN205d`) | linux-input | Not yet posted; goes with 0004 and 0005. An [E495 report on linux-input](https://lore.kernel.org/linux-input/be58d0e5-feb0-46e1-b43e-e873de461802@carsten-raddatz.de/) in August 2026 stopped at "SMbus companion is not ready yet", the missing Host Notify that 0001 supplies. | Merged, together with a kernel that satisfies 0001. |
-| 0007 `Input: synaptics-rmi4:` let the device settle after the PS/2 reset at probe | linux-input (Dmitry Torokhov) | Not yet posted. One open measurement first: how many boots the 300 ms settle keeps the pad out of its firmware doze settings, since the bad attach is not deterministic. | Merged and present in the running kernel's `rmi_smbus` at probe. |
+| 0007 `Input: synaptics:` enable InterTouch on the ThinkPad E595 (`LEN205c`) | linux-input | Not yet posted; goes with 0004 to 0006. Same pad and firmware as the E495; contributed by @sa20001 in [#9](https://github.com/orospakr/thinkpad-t14-amd-touchpad/pull/9). | Merged, together with a kernel that satisfies 0001. |
+| 0008 `Input: synaptics-rmi4:` let the device settle after the PS/2 reset at probe | linux-input (Dmitry Torokhov) | Not yet posted. Tested together with 0009: 20 of 20 clean psmouse reloads (100/100 taps); whether 0009 alone suffices without 0008 has not been tested separately yet. | Merged and present in the running kernel's `rmi_smbus` at probe. |
+| 0009 `Input: synaptics-rmi4:` skip redundant F01 doze writes in `rmi_f01_config()` | linux-input (Dmitry Torokhov) | Not yet posted. Without it, rewriting F01 doze registers ~105 ms after `rmi_f01_probe()` left 1/10 reloads (with 300 ms settle) and 2/7 reloads (with 1000 ms pre-SMBus settle) dropping short taps; with 0008 + 0009, 0/20 bad reloads. | Merged and present in the running kernel's `rmi_core`. |
 
 The whole package is retired once a stock Omarchy or Arch kernel drives the
 pad over SMBus on its own: with the package removed,
@@ -252,50 +259,38 @@ reaches a machine.
 
 ### Known gap: patches the distribution kernel carries in these files
 
-The three modules are rebuilt from pristine kernel.org sources, so any
+The four modules are rebuilt from pristine kernel.org sources, so any
 change the distribution kernel carries in the same files is dropped on that
 kernel unless this package carries it too. CI lists those patches.
 
-Omarchy's `linux-omarchy` carries two psmouse hunks in `0560-input.patch`,
-both mainline commits. They are carried here as backports, applied after
-0001 to 0006, so installing the package drops neither:
-
-| Backport | Mainline commit | What it fixes |
-|---|---|---|
-| 0101 | 761c2040a7d4 `Input: psmouse - fix use-after-free during protocol disconnect` | A byte arriving while `psmouse_disconnect()` runs a protocol's disconnect handler (`synaptics_disconnect()` among them) could reach the protocol handler after its private data was freed. |
-| 0102 | 7f9c8c6716a9 `Input: focaltech - use signed coordinates to prevent underflow` | Relative motion past the left or bottom edge wrapped the unsigned coordinates and sent the cursor to the opposite edge. |
-
-They are the upstream patches unchanged, apart from a `cherry picked from`
-line, and are not sent anywhere. Both are dropped at the 7.3 source refresh,
-when the pristine files already contain them (CI's mainline job leaves them
-out for the same reason). Any other distribution patch that appears in these
-files is still a gap until it is carried the same way: the Omarchy and Arch
-CI jobs list every distribution patch that touches a rebuilt file, carried
-or not, so each new entry there needs checking against `patches/backports/`.
+Earlier 7.2.x source snapshots carried mainline commits `761c2040a7d4` (0101,
+psmouse disconnect use-after-free) and `7f9c8c6716a9` (0102, focaltech signed
+coordinates) under `patches/backports/` for `linux-omarchy`. Both are already
+in the `v7.3.9` sources, so no files are currently carried under
+`patches/backports/` (the directory is absent between refreshes). Any other
+distribution patch that appears in these files is still a gap until it is
+carried the same way: the Omarchy and Arch CI jobs list every distribution
+patch that touches a rebuilt file, carried or not, so each new entry there
+needs checking against `patches/backports/`.
 
 From 7.2.8-9, `linux-omarchy` is the BORE kernel itself (kernel release
 `-omarchy`; it was briefly a meta package for `linux-omarchy-bore`, now a
-transitional package). 0.2.3 builds and runs on it under Omarchy 4.0.5. Its
-`0560-input-updates.patch` and `0563-input-fixes-2.patch` carry more in
-these files than the two backports. Checked against the T14 Gen 1 and Gen 2
-AMD and the E495, none of the rest changes behaviour there, so the package
-does not carry them:
-`guard()` conversions and a rewritten PnP ID matcher in `psmouse-base.c`
-(the use-after-free fix is the part 0101 carries), a cleanup of
-`smb_block_read()` in `rmi_smbus.c`, `DLL0597` (Dell Inspiron 3521) and
-`LEN205b` (T490) on the SMBus allowlist, the board id 2722 InterTouch
-disable narrowed to the T440p (`LEN0036`; our pads are board 3471), and a
-callback prototype in `elan_i2c.h` that psmouse does not use.
+transitional package). The other changes `linux-omarchy` 7.2.x carried in
+these files (`0560-input-updates.patch` and `0563-input-fixes-2.patch`:
+`guard()` conversions and a rewritten PnP ID matcher in `psmouse-base.c`,
+the `smb_block_read()` cleanup in `rmi_smbus.c`, `DLL0597` and `LEN205b`
+on the SMBus allowlist, narrowing board id 2722 InterTouch disable to
+`LEN0036`, and the `elan_i2c.h` callback prototype) are all present in the
+refreshed `v7.3.9` sources in `drivers/`.
 
 ## How the tree is built
 
 `drivers/` holds unmodified files from the kernel tag named in
 `KERNEL_SOURCE`, fetched one file at a time by `tools/refresh-sources.sh`
 from the stable tree on git.kernel.org. `patches/` holds this project's
-seven patches in upstream format, and `patches/backports/` the two mainline
-commits carried for `linux-omarchy`; DKMS applies all nine with `patch -p1`
+nine patches in upstream format; DKMS applies all nine with `patch -p1`
 at build time, in the order of `PATCH[]` in `dkms.conf`, so a patch either
-applies or fails loudly. The seven in `patches/` are the same files that go
+applies or fails loudly. The nine in `patches/` are the same files that go
 to the mailing lists.
 
 The kernel-series policy and the refresh procedure are under

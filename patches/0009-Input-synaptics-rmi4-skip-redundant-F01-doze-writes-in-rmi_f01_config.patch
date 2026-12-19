@@ -1,0 +1,115 @@
+From cc3406f5efd978d5aab90b085facd55ec3296cc0 Mon Sep 17 00:00:00 2001
+From: Alexander Kotikov <alexandr.kotikov@gmail.com>
+Date: Sat, 19 Dec 2026 13:47:22 +0100
+Subject: [PATCH] Input: synaptics-rmi4 - skip redundant F01 doze writes in
+ rmi_f01_config
+
+During probe, rmi_f01_probe() puts the sensor into normal mode, writes
+doze_interval (when configured via platform data), and caches
+wakeup_threshold and doze_holdoff.  Roughly 105 ms later,
+rmi_enable_sensor() calls rmi_f01_config(), which unconditionally
+writes all three doze registers again on an awake sensor.
+
+On a ThinkPad T14 Gen 2a (20XLS2DC00, LEN2073, Synaptics TM3471-030,
+fw 3942087) over SMBus, rewriting the F01 doze registers on an awake
+sensor can leave the touchpad firmware dropping short taps and jumping
+on the first frame of a drag, even when waiting 300 ms or 1000 ms after
+psmouse's PS/2 deactivate:
+
+  - 300 ms settle in rmi_smb_probe() alone: bad boot (1 of 10 taps,
+    42-unit drag jump) and 1 of 10 bad psmouse reloads (0 of 5 valid
+    taps, 54.3-unit drag jump);
+  - 1000 ms settle before any SMBus traffic: 2 of 7 bad psmouse reloads
+    (0 of 5 valid taps on both);
+  - 300 ms settle in rmi_smb_probe() + skipping unchanged F01 doze
+    writes in rmi_f01_config(): 0 of 20 bad psmouse reloads (100 of 100
+    taps delivered as multi-frame touches, 100 of 100 libinput clicks).
+
+Read each F01 doze register in rmi_f01_config() before writing and skip
+the write when the hardware already holds the target value.  On resume
+after a PS/2 reset the pad returns to firmware defaults, so any register
+configured away from its firmware default differs and is still restored
+once.
+
+Signed-off-by: Alexander Kotikov <alexandr.kotikov@gmail.com>
+---
+ drivers/input/rmi4/rmi_f01.c | 38 +++++++++++++++++++++++++-----------
+ 1 file changed, 27 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/input/rmi4/rmi_f01.c b/drivers/input/rmi4/rmi_f01.c
+index 47be642..0d3779f 100644
+--- a/drivers/input/rmi4/rmi_f01.c
++++ b/drivers/input/rmi4/rmi_f01.c
+@@ -581,9 +581,25 @@ static void rmi_f01_remove(struct rmi_function *fn)
+ 	sysfs_remove_group(&fn->rmi_dev->dev.kobj, &rmi_f01_attr_group);
+ }
+ 
++static int rmi_f01_write_if_changed(struct rmi_function *fn, u16 addr, u8 val)
++{
++	u8 cur;
++	int error;
++
++	error = rmi_read(fn->rmi_dev, addr, &cur);
++	if (error)
++		return error;
++
++	if (cur == val)
++		return 0;
++
++	return rmi_write(fn->rmi_dev, addr, val);
++}
++
+ static int rmi_f01_config(struct rmi_function *fn)
+ {
+ 	struct f01_data *f01 = dev_get_drvdata(&fn->dev);
++	const struct f01_device_control *ctrl = &f01->device_control;
+ 	int error;
+ 
+ 	error = rmi_write(fn->rmi_dev, fn->fd.control_base_addr,
+@@ -595,32 +611,32 @@ static int rmi_f01_config(struct rmi_function *fn)
+ 	}
+ 
+ 	if (f01->properties.has_adjustable_doze) {
+-		error = rmi_write(fn->rmi_dev, f01->doze_interval_addr,
+-				  f01->device_control.doze_interval);
++		error = rmi_f01_write_if_changed(fn, f01->doze_interval_addr,
++						 ctrl->doze_interval);
+ 		if (error) {
+ 			dev_err(&fn->dev,
+-				"Failed to write doze interval: %d\n", error);
++				"Failed to configure doze interval: %d\n",
++				error);
+ 			return error;
+ 		}
+ 
+-		error = rmi_write_block(fn->rmi_dev,
+-					 f01->wakeup_threshold_addr,
+-					 &f01->device_control.wakeup_threshold,
+-					 sizeof(u8));
++		error = rmi_f01_write_if_changed(fn, f01->wakeup_threshold_addr,
++						 ctrl->wakeup_threshold);
+ 		if (error) {
+ 			dev_err(&fn->dev,
+-				"Failed to write wakeup threshold: %d\n",
++				"Failed to configure wakeup threshold: %d\n",
+ 				error);
+ 			return error;
+ 		}
+ 	}
+ 
+ 	if (f01->properties.has_adjustable_doze_holdoff) {
+-		error = rmi_write(fn->rmi_dev, f01->doze_holdoff_addr,
+-				  f01->device_control.doze_holdoff);
++		error = rmi_f01_write_if_changed(fn, f01->doze_holdoff_addr,
++						 ctrl->doze_holdoff);
+ 		if (error) {
+ 			dev_err(&fn->dev,
+-				"Failed to write doze holdoff: %d\n", error);
++				"Failed to configure doze holdoff: %d\n",
++				error);
+ 			return error;
+ 		}
+ 	}
+-- 
+2.56.1
+

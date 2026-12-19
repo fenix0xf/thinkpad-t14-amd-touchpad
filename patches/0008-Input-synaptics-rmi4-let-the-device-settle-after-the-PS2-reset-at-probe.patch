@@ -1,0 +1,53 @@
+From eadc345ff2b3e6089b16a5a7241f353154442b18 Mon Sep 17 00:00:00 2001
+From: Alexander Kotikov <alexandr.kotikov@gmail.com>
+Date: Sat, 19 Dec 2026 13:47:22 +0100
+Subject: [PATCH] Input: synaptics-rmi4 - let the device settle after the PS/2
+ reset at probe
+
+The boot path has the same timing hazard the resume path already
+settles for.  psmouse resets the pad over PS/2 before handing it to
+SMBus, and the configuration pass that rmi_register_transport_device()
+then runs reprograms the firmware settings that reset cleared.  At
+probe, rmi_smb_enable_smbus_mode() runs twice (once in rmi_smb_probe()
+and again via rmi_initial_reset() -> rmi_smb_reset()), waiting two
+reset_delay_ms (30 ms) intervals -- about 60 ms total after the PS/2
+reset, still inside the < 100 ms range measured as too short on resume
+-- so the pad can come up with its firmware doze settings.
+
+Wait 300 ms (matching rmi_smb_resume()) before registering the sensor
+and running the probe configuration pass.  Together with skipping
+redundant F01 doze writes in rmi_f01_config() (the following patch),
+20 consecutive psmouse reloads on a ThinkPad T14 Gen 2a (20XLS2DC00,
+LEN2073, TM3471-030, fw 3942087) attached cleanly 20 of 20 times
+(the following patch alone without this wait has not yet been tested
+separately).
+
+Signed-off-by: Alexander Kotikov <alexandr.kotikov@gmail.com>
+---
+ drivers/input/rmi4/rmi_smbus.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/drivers/input/rmi4/rmi_smbus.c b/drivers/input/rmi4/rmi_smbus.c
+index ee9f43e..aa3b87f 100644
+--- a/drivers/input/rmi4/rmi_smbus.c
++++ b/drivers/input/rmi4/rmi_smbus.c
+@@ -327,6 +327,16 @@ static int rmi_smb_probe(struct i2c_client *client)
+ 	if (error)
+ 		return error;
+ 
++	/*
++	 * psmouse has just reset the pad over PS/2, and the pass that
++	 * rmi_register_transport_device() runs reprograms the firmware
++	 * settings that reset cleared.  Running it within a few tens of
++	 * milliseconds of the reset leaves the pad with its firmware doze
++	 * settings, as it does on resume; wait the same 300 ms that
++	 * rmi_smb_resume() waits.
++	 */
++	msleep(300);
++
+ 	i2c_set_clientdata(client, rmi_smb);
+ 
+ 	dev_info(&client->dev, "registering SMbus-connected sensor\n");
+-- 
+2.56.1
+
