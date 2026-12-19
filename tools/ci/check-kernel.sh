@@ -3,7 +3,7 @@
 #
 # Against the one kernel whose headers are installed (or $KDIR):
 #   1. as shipped: apply patches/ to the repo's pristine sources and build
-#      the three modules, which is exactly what DKMS does on a user's machine;
+#      the four modules, which is exactly what DKMS does on a user's machine;
 #   2. as refreshed: refresh a scratch copy of the sources to that kernel's
 #      own stable tag, then apply and build again, so a series bump shows up
 #      here as a failure before it reaches a machine;

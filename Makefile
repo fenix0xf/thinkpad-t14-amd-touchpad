@@ -1,4 +1,4 @@
-# Out-of-tree build of the three patched modules. With DKMS this file is
+# Out-of-tree build of the four patched modules. With DKMS this file is
 # invoked as `make -C <kernel headers> M=<this dir> modules`; standalone,
 # `make` does the same against the running kernel.
 ifneq ($(KERNELRELEASE),)

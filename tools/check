@@ -15,7 +15,7 @@ else
   say FAIL "dkms: $name is not installed for $kver (dkms status -m $name)"; ok=0
 fi
 
-for m in i2c_piix4 rmi_smbus psmouse; do
+for m in i2c_piix4 rmi_core rmi_smbus psmouse; do
   # A module built into the kernel cannot be replaced by DKMS, even though
   # modinfo -n still names the DKMS file.
   if grep -q "/${m//_/[_-]}\.ko" "/lib/modules/$kver/modules.builtin" 2>/dev/null; then

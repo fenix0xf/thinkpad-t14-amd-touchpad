@@ -2,9 +2,26 @@
 # tools/refresh-sources.sh <tag> fetches each from the stable tree at <tag>.
 drivers/i2c/busses/i2c-piix4.c
 drivers/i2c/busses/i2c-piix4.h
-drivers/input/rmi4/rmi_smbus.c
+drivers/input/rmi4/rmi_2d_sensor.c
+drivers/input/rmi4/rmi_2d_sensor.h
+drivers/input/rmi4/rmi_bus.c
 drivers/input/rmi4/rmi_bus.h
+drivers/input/rmi4/rmi_driver.c
 drivers/input/rmi4/rmi_driver.h
+drivers/input/rmi4/rmi_f01.c
+drivers/input/rmi4/rmi_f03.c
+drivers/input/rmi4/rmi_f11.c
+drivers/input/rmi4/rmi_f12.c
+drivers/input/rmi4/rmi_f1a.c
+drivers/input/rmi4/rmi_f21.c
+drivers/input/rmi4/rmi_f30.c
+drivers/input/rmi4/rmi_f34.c
+drivers/input/rmi4/rmi_f34.h
+drivers/input/rmi4/rmi_f34v7.c
+drivers/input/rmi4/rmi_f3a.c
+drivers/input/rmi4/rmi_f54.c
+drivers/input/rmi4/rmi_f55.c
+drivers/input/rmi4/rmi_smbus.c
 drivers/input/mouse/psmouse-base.c
 drivers/input/mouse/psmouse.h
 drivers/input/mouse/psmouse-smbus.c
